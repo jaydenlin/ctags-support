@@ -44,7 +44,7 @@
           "scope": "language-overridable",
           "type": "string",
           "default": ".tags",
-          "description": "Tags filename"
+          "description": "Path to the tags file. Can be absolute or relative to the workspace folder. Tag entries are resolved relative to the tags file's folder, falling back to the workspace folder."
         }
       }
     },

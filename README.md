@@ -11,6 +11,14 @@ Run the CTags command under the your project folder.
 ctags -R -f .tags
 ```
 
+### Custom tags file
+By default the extension reads `.tags` from the workspace folder. You can change the path with the `ctagsSupport.ctagsFilename` setting:
+
+- relative to the workspace folder, e.g. `local/clangd/.tags`
+- absolute, e.g. `C:\tags\.tags` or `/home/user/.tags`
+
+Entries inside the tags file are resolved relative to the folder containing the tags file first (falling back to the workspace folder), and absolute entries in the tags file are used as-is.
+
 ## Keybinding
 ### 1. Navigate to Defination
 Select the words in the vscode and the press `cmd+t` (`ctrl+t`)  
