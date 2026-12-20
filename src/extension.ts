@@ -2,9 +2,8 @@
 // The module 'vscode' contains the VS Code extensibility API
 // Import the module and reference it with the alias vscode in your code below
 import * as vscode from 'vscode';
+import { loadTags, resolveTagsFilePath, Tags } from './tags';
 
-var path = require('path');
-let LineByLine = require('n-readlines');
 var split = require('split')
     , EventEmitter = require('events').EventEmitter;
 
@@ -59,9 +58,22 @@ export function activate(context: vscode.ExtensionContext) {
 
     // The commandId parameter must match the command field in package.json
     let disposableFindTags = vscode.commands.registerCommand('extension.searchCTags', () => {
-        console.log(vscode.workspace.workspaceFolders);
-        console.log("Read .tag file from:" + path.join(vscode.workspace.rootPath, vscode.workspace.getConfiguration('ctagsSupport').ctagsFilename));
-        let tags = loadTags(path.join(vscode.workspace.rootPath, vscode.workspace.getConfiguration('ctagsSupport').ctagsFilename));
+        let editor = getEditor();
+        let workspaceFolder = getWorkspaceFolder(editor);
+        if (!workspaceFolder) {
+            vscode.window.showErrorMessage('Ctags Support: No workspace folder is open. Open the folder containing your tags file first.');
+            return;
+        }
+        let configuredFilename = vscode.workspace.getConfiguration('ctagsSupport', editor ? editor.document.uri : workspaceFolder.uri).get<string>('ctagsFilename', '.tags');
+        let tagFilePath = resolveTagsFilePath(configuredFilename, workspaceFolder.uri.fsPath);
+        console.log("Read tags file from:" + tagFilePath);
+        let tags: Array<Tags>;
+        try {
+            tags = loadTags(tagFilePath, workspaceFolder.uri.fsPath);
+        } catch (e) {
+            vscode.window.showErrorMessage('Ctags Support: Cannot read tags file "' + tagFilePath + '". Check "ctagsSupport.ctagsFilename" or generate it with "ctags -R -f ' + configuredFilename + '".');
+            return;
+        }
         searchTags(context, tags);
     });
 
@@ -95,43 +107,6 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(disposableShowNavigationHistory);
     context.subscriptions.push(disposableClearAllNavigationHistory);
     context.subscriptions.push(disposableClearOneNavigationHistory);
-}
-
-function loadTags(tagFilePath) {
-    let tags = [];
-    let liner = new LineByLine(tagFilePath);
-    let line;
-    let lineNumber = 0;
-    while (line = liner.next()) {
-        let elements = line.toString('ascii').split("\t");
-        let tagName, fileName;
-        let remainingElements = elements.filter((el, index) => {
-            if (index === 0) {
-                tagName = el;
-                return false;
-            }
-            if (index === 1) {
-                fileName = el;
-                return false;
-            }
-            return true;
-        });
-        let remainingString = remainingElements.join("\t");
-        // Strip starting (/^) and ending ($/;") characters from ctags pattern
-        let pattern = remainingElements.join("\t").substring(remainingString.lastIndexOf("\/^") + 2, remainingString.lastIndexOf("$\/;\""));
-        // Escape regex pattern and add ^ and $
-        // See: https://stackoverflow.com/questions/3561493/is-there-a-regexp-escape-function-in-javascript/3561711#3561711
-        let patternEscaped = "^" + pattern.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&') + "$";
-        tags.push({
-            description: "",
-            label: tagName,
-            detail: fileName,
-            filePath: path.join(vscode.workspace.rootPath, fileName),
-            pattern: patternEscaped
-        });
-        lineNumber++;
-    }
-    return tags;
 }
 
 function searchTags(context: vscode.ExtensionContext, tags: Array<Tags>) {
@@ -194,6 +169,9 @@ function navigateToDefinition(filePath: string, pattern: string) {
                     goTolLine(lineNumber);
                 });
         });
+    }, err => {
+        let detail = err && err.message ? ' (' + err.message + ')' : '';
+        vscode.window.showErrorMessage('Ctags Support: Cannot open "' + filePath + '"' + detail);
     });
 }
 
@@ -203,6 +181,20 @@ function getEditor(): vscode.TextEditor {
         return;
     }
     return editor;
+}
+
+function getWorkspaceFolder(editor: vscode.TextEditor): vscode.WorkspaceFolder {
+    let folders = vscode.workspace.workspaceFolders;
+    if (!folders || folders.length === 0) {
+        return undefined;
+    }
+    if (editor) {
+        let folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
+        if (folder) {
+            return folder;
+        }
+    }
+    return folders[0];
 }
 
 function getSelectedText(editor: vscode.TextEditor) {
@@ -232,12 +224,4 @@ function restoreWorkspaceState(context: vscode.ExtensionContext, key: string, ca
 
 // this method is called when your extension is deactivated
 export function deactivate() {
-}
-
-interface Tags {
-    description: string,
-    label: string,
-    detail: string,
-    filePath: string,
-    pattern: string
 }
